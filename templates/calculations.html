@@ -127,7 +127,7 @@
             cancelButton.hidden = true;
         }
 
-        async function browse() {
+        async function browse(silent = false) {
             if (!getToken()) {
                 showMessage('Please log in to see your calculations.', 'error');
                 return;
@@ -162,7 +162,7 @@
                     actions.append(editBtn, deleteBtn);
                     rowsEl.appendChild(tr);
                 });
-                showMessage(data.length + ' calculation(s) found.', 'success');
+                if (!silent) showMessage(data.length + ' calculation(s) found.', 'success');
             } catch (err) {
                 showMessage('Could not reach the server. Please try again.', 'error');
             }
@@ -187,7 +187,7 @@
                 });
                 if (response.status === 204) {
                     showMessage('Calculation ' + id + ' deleted.', 'success');
-                    await browse();
+                    await browse(true);
                 } else {
                     showMessage('Could not delete calculation ' + id + '.', 'error');
                 }
@@ -218,7 +218,7 @@
                     showMessage((isEdit ? 'Updated' : 'Added') + ' calculation ' + data.id +
                         '. Result: ' + data.result, 'success');
                     resetForm();
-                    await browse();
+                    await browse(true);
                 } else if (response.status === 401) {
                     showMessage('Your session has expired. Please log in again.', 'error');
                 } else {
@@ -234,7 +234,7 @@
             showMessage('Edit cancelled.', 'success');
         });
 
-        document.getElementById('browse-button').addEventListener('click', browse);
+        document.getElementById('browse-button').addEventListener('click', () => browse());
 
         document.getElementById('read-button').addEventListener('click', async () => {
             const id = document.getElementById('read-id').value.trim();
