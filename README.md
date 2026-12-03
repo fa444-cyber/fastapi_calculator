@@ -33,6 +33,7 @@ After a successful register or login, the page stores the JWT in the browser's l
 | POST | `/register` | Create a user (username, email, password). Returns a JWT and the user without the password. Responds 201, or 400 if the username or email is taken. |
 | POST | `/login` | Check an email and password against the stored hash. Returns a JWT and the user, or 401 for a wrong email or password. |
 | GET | `/calculations` | List all saved calculations. |
+| GET | `/calculations/stats` | Summary of your calculations: total, overall average result, and the count and average result for each operation. Requires a Bearer token. |
 | GET | `/calculations/{id}` | Get one calculation. |
 | POST | `/calculations` | Compute and save a calculation (`type` is Add, Sub, Multiply, or Divide). |
 | PUT | `/calculations/{id}` | Change a saved calculation and recompute it. |
@@ -106,6 +107,7 @@ The integration tests connect to `postgresql+psycopg2://postgres:postgres@localh
 
 The integration tests cover:
 - **User routes** (`tests/integration/test_user_routes.py`): register, the JWT it returns, duplicate and invalid input, password hashing, and login with email and password.
+- **Calculation statistics** (`tests/integration/test_calculation_stats.py`): totals and averages for the signed-in user, that other users' calculations are excluded, and that a token is required.
 - **Calculation routes** (`tests/integration/test_calculation_routes.py`): create, browse, read, edit, and delete, plus errors such as a missing calculation, an unknown type, and a zero divisor.
 
 5. Run the browser tests. These start the app on port 8000 themselves, so stop any other server first.
@@ -148,7 +150,8 @@ These are planned for a later update, which will upgrade `starlette` and `fastap
 - `main.py`: FastAPI app, including the calculator routes, the page routes, and the user and calculation routers
 - `app/operations/`: arithmetic operations
 - `app/calculation_factory.py`: maps Add, Sub, Multiply, and Divide to their operations
-- `app/calculation_routes.py`: calculation BREAD endpoints
+- `app/statistics.py`: summary statistics (totals and averages per operation), kept free of database code so unit tests can run it directly
+- `app/calculation_routes.py`: calculation BREAD endpoints and the statistics endpoint
 - `app/user_routes.py`: `/register` and `/login` endpoints that return JWTs
 - `app/logging_config.py`: logging setup
 - `app/models.py`: SQLAlchemy `User` and `Calculation` models
@@ -156,6 +159,6 @@ These are planned for a later update, which will upgrade `starlette` and `fastap
 - `app/security.py`: bcrypt password hashing and verification, plus JWT creation and decoding
 - `app/database.py`: database engine and session setup
 - `templates/`: the calculator page, `register.html`, and `login.html`
-- `tests/unit/`, `tests/integration/`, `tests/e2e/`: test suites
+- `tests/unit/`, `tests/integration/`, `tests/e2e/`: test suites (`tests/unit/test_statistics.py` covers the summary math)
 - `.github/workflows/test.yml`: GitHub Actions workflow that runs the tests on every push and pull request to `main`, scans the image with Trivy, then pushes the Docker image after the tests and scan pass
 - `.trivyignore`: accepted Trivy findings, with reasons in the README
