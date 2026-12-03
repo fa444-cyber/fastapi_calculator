@@ -5,7 +5,8 @@ from app.auth import get_current_user
 from app.calculation_factory import CalculationFactory
 from app.database import get_db
 from app.models import Calculation, User
-from app.schemas import CalculationCreate, CalculationRead
+from app.schemas import CalculationCreate, CalculationRead, CalculationStats
+from app.statistics import summarize
 
 router = APIRouter(prefix="/calculations", tags=["calculations"])
 
@@ -32,6 +33,15 @@ def browse_calculations(
         .order_by(Calculation.id)
         .all()
     )
+
+
+@router.get("/stats", response_model=CalculationStats)
+def calculation_stats(
+    db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    """Totals and averages for the signed-in user. Declared before /{calc_id} so "stats" is not read as an ID."""
+    calcs = db.query(Calculation).filter(Calculation.user_id == user.id).all()
+    return summarize(calcs)
 
 
 @router.get("/{calc_id}", response_model=CalculationRead)

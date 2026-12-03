@@ -51,3 +51,18 @@ class CalculationRead(BaseModel):
     type: str
     result: float
     timestamp: datetime
+
+
+class TypeStats(BaseModel):
+    """How many calculations of one operation the user has, and their average result."""
+
+    count: int
+    average_result: float | None
+
+
+class CalculationStats(BaseModel):
+    """Summary of the signed-in user's calculations."""
+
+    total: int
+    average_result: float | None
+    by_type: dict[str, TypeStats]

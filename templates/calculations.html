@@ -62,6 +62,17 @@
     </div>
 
     <div class="section">
+        <h2>Statistics</h2>
+        <p id="stats-summary"></p>
+        <table>
+            <thead>
+                <tr><th>Operation</th><th>Count</th><th>Average result</th></tr>
+            </thead>
+            <tbody id="stats-rows"></tbody>
+        </table>
+    </div>
+
+    <div class="section">
         <h2>Read one calculation</h2>
         <label for="read-id">Calculation ID</label>
         <input id="read-id" type="number" min="1">
@@ -72,6 +83,8 @@
     <script>
         const messageEl = document.getElementById('message');
         const rowsEl = document.getElementById('calc-rows');
+        const statsSummaryEl = document.getElementById('stats-summary');
+        const statsRowsEl = document.getElementById('stats-rows');
         const form = document.getElementById('calc-form');
         const formTitle = document.getElementById('form-title');
         const saveButton = document.getElementById('save-button');
@@ -127,6 +140,29 @@
             cancelButton.hidden = true;
         }
 
+        function formatAverage(value) {
+            return value === null ? 'none yet' : value.toFixed(2);
+        }
+
+        // Refreshes the statistics section. Called after every list reload, so it stays in step with the list.
+        async function loadStats() {
+            try {
+                const response = await fetch('/calculations/stats', { headers: authHeaders() });
+                if (!response.ok) return;
+                const stats = await response.json();
+                statsSummaryEl.textContent = 'Total: ' + stats.total +
+                    ' · Average result: ' + formatAverage(stats.average_result);
+                statsRowsEl.innerHTML = '';
+                Object.entries(stats.by_type).forEach(([type, s]) => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `<td>${type}</td><td>${s.count}</td><td>${s.average_result === null ? '-' : s.average_result.toFixed(2)}</td>`;
+                    statsRowsEl.appendChild(tr);
+                });
+            } catch (err) {
+                // The list message already reports connection problems, so stay quiet here.
+            }
+        }
+
         async function browse(silent = false) {
             if (!getToken()) {
                 showMessage('Please log in to see your calculations.', 'error');
@@ -163,6 +199,7 @@
                     rowsEl.appendChild(tr);
                 });
                 if (!silent) showMessage(data.length + ' calculation(s) found.', 'success');
+                await loadStats();
             } catch (err) {
                 showMessage('Could not reach the server. Please try again.', 'error');
             }
@@ -266,6 +303,8 @@
             try { localStorage.removeItem('access_token'); } catch (err) {}
             showMessage('You have been logged out.', 'success');
             rowsEl.innerHTML = '';
+            statsSummaryEl.textContent = '';
+            statsRowsEl.innerHTML = '';
         });
 
         if (getToken()) {
