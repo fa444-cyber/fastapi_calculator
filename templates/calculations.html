@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Calculations</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 40px auto; max-width: 760px; padding: 0 16px; }
+        h1 { font-size: 1.6em; }
+        h2 { font-size: 1.2em; margin-top: 28px; }
+        label { display: block; margin-top: 10px; font-weight: bold; }
+        input, select { padding: 8px; margin-top: 4px; box-sizing: border-box; }
+        input[type="number"] { width: 180px; }
+        button { margin-top: 12px; margin-right: 6px; padding: 8px 14px; cursor: pointer; }
+        table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+        th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; }
+        .message { margin-top: 14px; min-height: 1.2em; }
+        .error { color: #b00020; }
+        .success { color: #1b5e20; }
+        .section { border-top: 1px solid #ddd; margin-top: 24px; padding-top: 4px; }
+    </style>
+</head>
+<body>
+    <h1>My Calculations</h1>
+    <p><a href="/login.html">Log in</a> | <a href="/register.html">Register</a> | <a id="logout-link" href="#">Log out</a></p>
+
+    <div id="message" class="message" role="status"></div>
+
+    <div class="section">
+        <h2 id="form-title">Add a calculation</h2>
+        <form id="calc-form" novalidate>
+            <label for="a">First number</label>
+            <input id="a" name="a" type="number" step="any">
+
+            <label for="b">Second number</label>
+            <input id="b" name="b" type="number" step="any">
+
+            <label for="type">Operation</label>
+            <select id="type" name="type">
+                <option value="Add">Add</option>
+                <option value="Sub">Sub</option>
+                <option value="Multiply">Multiply</option>
+                <option value="Divide">Divide</option>
+            </select>
+
+            <div>
+                <button id="save-button" type="submit">Add</button>
+                <button id="cancel-button" type="button" hidden>Cancel edit</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="section">
+        <h2>Saved calculations</h2>
+        <button id="browse-button" type="button">Refresh list</button>
+        <table>
+            <thead>
+                <tr><th>ID</th><th>First</th><th>Second</th><th>Operation</th><th>Result</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="calc-rows"></tbody>
+        </table>
+    </div>
+
+    <div class="section">
+        <h2>Read one calculation</h2>
+        <label for="read-id">Calculation ID</label>
+        <input id="read-id" type="number" min="1">
+        <button id="read-button" type="button">Read</button>
+        <div id="read-result" class="message"></div>
+    </div>
+
+    <script>
+        const messageEl = document.getElementById('message');
+        const rowsEl = document.getElementById('calc-rows');
+        const form = document.getElementById('calc-form');
+        const formTitle = document.getElementById('form-title');
+        const saveButton = document.getElementById('save-button');
+        const cancelButton = document.getElementById('cancel-button');
+        const VALID_TYPES = ['Add', 'Sub', 'Multiply', 'Divide'];
+        let editingId = null;
+
+        function showMessage(text, type) {
+            messageEl.textContent = text;
+            messageEl.className = 'message ' + type;
+        }
+
+        function getToken() {
+            try { return localStorage.getItem('access_token'); } catch (err) { return null; }
+        }
+
+        function authHeaders() {
+            return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + getToken() };
+        }
+
+        // Returns the parsed form values, or null after showing an error.
+        function readForm() {
+            const aRaw = document.getElementById('a').value.trim();
+            const bRaw = document.getElementById('b').value.trim();
+            const type = document.getElementById('type').value;
+            const a = Number(aRaw);
+            const b = Number(bRaw);
+
+            if (aRaw === '' || !Number.isFinite(a)) {
+                showMessage('The first number must be a valid number.', 'error');
+                return null;
+            }
+            if (bRaw === '' || !Number.isFinite(b)) {
+                showMessage('The second number must be a valid number.', 'error');
+                return null;
+            }
+            if (!VALID_TYPES.includes(type)) {
+                showMessage('Please choose a valid operation.', 'error');
+                return null;
+            }
+            if (type === 'Divide' && b === 0) {
+                showMessage('Cannot divide by zero.', 'error');
+                return null;
+            }
+            return { a, b, type };
+        }
+
+        function resetForm() {
+            editingId = null;
+            form.reset();
+            formTitle.textContent = 'Add a calculation';
+            saveButton.textContent = 'Add';
+            cancelButton.hidden = true;
+        }
+
+        async function browse() {
+            if (!getToken()) {
+                showMessage('Please log in to see your calculations.', 'error');
+                return;
+            }
+            try {
+                const response = await fetch('/calculations', { headers: authHeaders() });
+                if (response.status === 401) {
+                    showMessage('Your session has expired. Please log in again.', 'error');
+                    return;
+                }
+                const data = await response.json();
+                rowsEl.innerHTML = '';
+                data.forEach((calc) => {
+                    const tr = document.createElement('tr');
+                    tr.dataset.id = calc.id;
+                    tr.innerHTML = `<td>${calc.id}</td><td>${calc.a}</td><td>${calc.b}</td>` +
+                        `<td>${calc.type}</td><td>${calc.result}</td><td></td>`;
+                    const actions = tr.lastElementChild;
+
+                    const editBtn = document.createElement('button');
+                    editBtn.type = 'button';
+                    editBtn.className = 'edit-button';
+                    editBtn.textContent = 'Edit';
+                    editBtn.addEventListener('click', () => startEdit(calc));
+
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.type = 'button';
+                    deleteBtn.className = 'delete-button';
+                    deleteBtn.textContent = 'Delete';
+                    deleteBtn.addEventListener('click', () => removeCalc(calc.id));
+
+                    actions.append(editBtn, deleteBtn);
+                    rowsEl.appendChild(tr);
+                });
+                showMessage(data.length + ' calculation(s) found.', 'success');
+            } catch (err) {
+                showMessage('Could not reach the server. Please try again.', 'error');
+            }
+        }
+
+        function startEdit(calc) {
+            editingId = calc.id;
+            document.getElementById('a').value = calc.a;
+            document.getElementById('b').value = calc.b;
+            document.getElementById('type').value = calc.type;
+            formTitle.textContent = 'Edit calculation ' + calc.id;
+            saveButton.textContent = 'Save changes';
+            cancelButton.hidden = false;
+            showMessage('Editing calculation ' + calc.id + '.', 'success');
+        }
+
+        async function removeCalc(id) {
+            try {
+                const response = await fetch('/calculations/' + id, {
+                    method: 'DELETE',
+                    headers: authHeaders(),
+                });
+                if (response.status === 204) {
+                    showMessage('Calculation ' + id + ' deleted.', 'success');
+                    await browse();
+                } else {
+                    showMessage('Could not delete calculation ' + id + '.', 'error');
+                }
+            } catch (err) {
+                showMessage('Could not reach the server. Please try again.', 'error');
+            }
+        }
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (!getToken()) {
+                showMessage('Please log in before saving a calculation.', 'error');
+                return;
+            }
+            const values = readForm();
+            if (values === null) return;
+
+            const isEdit = editingId !== null;
+            const url = isEdit ? '/calculations/' + editingId : '/calculations';
+            try {
+                const response = await fetch(url, {
+                    method: isEdit ? 'PUT' : 'POST',
+                    headers: authHeaders(),
+                    body: JSON.stringify(values),
+                });
+                const data = await response.json();
+                if (response.status === 201 || response.status === 200) {
+                    showMessage((isEdit ? 'Updated' : 'Added') + ' calculation ' + data.id +
+                        '. Result: ' + data.result, 'success');
+                    resetForm();
+                    await browse();
+                } else if (response.status === 401) {
+                    showMessage('Your session has expired. Please log in again.', 'error');
+                } else {
+                    showMessage(data.error || 'Could not save the calculation.', 'error');
+                }
+            } catch (err) {
+                showMessage('Could not reach the server. Please try again.', 'error');
+            }
+        });
+
+        cancelButton.addEventListener('click', () => {
+            resetForm();
+            showMessage('Edit cancelled.', 'success');
+        });
+
+        document.getElementById('browse-button').addEventListener('click', browse);
+
+        document.getElementById('read-button').addEventListener('click', async () => {
+            const id = document.getElementById('read-id').value.trim();
+            const out = document.getElementById('read-result');
+            if (!/^\d+$/.test(id)) {
+                out.textContent = 'Please enter a calculation ID.';
+                out.className = 'message error';
+                return;
+            }
+            try {
+                const response = await fetch('/calculations/' + id, { headers: authHeaders() });
+                const data = await response.json();
+                if (response.status === 200) {
+                    out.textContent = 'Calculation ' + data.id + ': ' + data.a + ' ' + data.type +
+                        ' ' + data.b + ' = ' + data.result;
+                    out.className = 'message success';
+                } else {
+                    out.textContent = data.error || 'Calculation not found.';
+                    out.className = 'message error';
+                }
+            } catch (err) {
+                out.textContent = 'Could not reach the server. Please try again.';
+                out.className = 'message error';
+            }
+        });
+
+        document.getElementById('logout-link').addEventListener('click', (event) => {
+            event.preventDefault();
+            try { localStorage.removeItem('access_token'); } catch (err) {}
+            showMessage('You have been logged out.', 'success');
+            rowsEl.innerHTML = '';
+        });
+
+        if (getToken()) {
+            browse();
+        } else {
+            showMessage('Please log in to see your calculations.', 'error');
+        }
+    </script>
+</body>
+</html>
